@@ -1,18 +1,19 @@
 // profile_screen.dart
-// Account page: demo user info, settings shortcuts, a WORKING
+// Account page: the signed-in user's real profile header (name,
+// email, phone read from Supabase via ProfileService; mock data
+// only in true demo mode), settings shortcuts, a WORKING
 // dark-mode switch (flips the app theme via themeModeNotifier),
 // and logout back to the Welcome screen. Phase 4: logout now ends
 // the real Supabase session when one exists. Phase 5: the
 // Transaction PIN tile opens a real PIN setup dialog when the app
 // is connected to Supabase (the PIN is stored hashed, server-side);
 // in demo mode it explains that a live connection is needed.
-// (Reading the profile row from Supabase instead of mock data is a
-// later wiring step.)
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/mock_data.dart';
 import '../services/auth_service.dart';
+import '../services/profile_service.dart';
 import '../services/referral_service.dart';
 import '../services/wallet_service.dart';
 import '../utils/helpers.dart';
@@ -60,52 +61,7 @@ class ProfileScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // User header: avatar with initials + demo details.
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor:
-                        Theme.of(context).colorScheme.primary,
-                    child: const Text(
-                      'A',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          MockData.userName,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          MockData.userEmail,
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                        Text(
-                          MockData.userPhone,
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          const _ProfileHeader(),
           const SizedBox(height: 16),
           const _ReferralCard(),
           const SizedBox(height: 16),
@@ -119,8 +75,9 @@ class ProfileScreen extends StatelessWidget {
                   onTap: () => showComingSoonDialog(
                     context,
                     service: 'Profile editing',
-                    phaseNote: 'Profiles are stored in Supabase — '
-                        'editing arrives in Phase 4.',
+                    phaseNote: 'Your details are saved securely in '
+                        'Zentra — editing them here is coming in an '
+                        'update.',
                   ),
                 ),
                 const Divider(height: 1),
@@ -191,13 +148,102 @@ class ProfileScreen extends StatelessWidget {
             onPressed: () => _logout(context),
           ),
           const SizedBox(height: 12),
-          const Center(
+          Center(
             child: Text(
-              'Zentra v1.0.0 — demo build (Phase 3 UI)',
-              style: TextStyle(color: Colors.grey, fontSize: 11),
+              AuthService.instance.isConfigured
+                  ? 'Zentra v1.0.0'
+                  : 'Zentra v1.0.0 — demo mode',
+              style: const TextStyle(color: Colors.grey, fontSize: 11),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Profile header: avatar initial + name, email, phone. In live
+/// mode it shows the signed-in user's real details — first from the
+/// auth session (instant, no network), then refined by the profiles
+/// row. Mock data appears only in true demo mode.
+class _ProfileHeader extends StatefulWidget {
+  const _ProfileHeader();
+
+  @override
+  State<_ProfileHeader> createState() => _ProfileHeaderState();
+}
+
+class _ProfileHeaderState extends State<_ProfileHeader> {
+  ProfileInfo? _info;
+
+  bool get _live => ProfileService.instance.canUseLiveData;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_live) {
+      _info = ProfileService.instance.fromAuthUser();
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final info = await ProfileService.instance.fetchMyProfile();
+      if (!mounted) return;
+      setState(() => _info = info);
+    } catch (_) {
+      // Keep the auth-session values already on screen.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final live = _live;
+    final name = live ? (_info?.fullName ?? '') : MockData.userName;
+    final email = live ? (_info?.email ?? '') : MockData.userEmail;
+    final phone = live ? (_info?.phone ?? '') : MockData.userPhone;
+    final displayName = name.isNotEmpty ? name : email;
+    final initial =
+        displayName.isNotEmpty ? displayName.trim()[0].toUpperCase() : '?';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 30,
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              child: Text(
+                initial,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayName,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (email.isNotEmpty)
+                    Text(email, style: const TextStyle(color: Colors.grey)),
+                  if (phone.isNotEmpty)
+                    Text(phone, style: const TextStyle(color: Colors.grey)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
