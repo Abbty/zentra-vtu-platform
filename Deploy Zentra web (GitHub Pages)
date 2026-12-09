@@ -1,6 +1,6 @@
-# Publishes the customer app to GitHub Pages. The admin dashboard is
-# built too but kept as a downloadable artifact, not published, until
-# aver says it's ready to go live.
+# Publishes the customer app to GitHub Pages at the site root and the
+# admin dashboard under /admin/ on the same site. The admin app is
+# gated by Supabase admin login, so publishing it is safe.
 on:
   workflow_dispatch:
   push:
@@ -56,28 +56,34 @@ jobs:
           --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
           --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
 
-      - name: Build admin dashboard (web, artifact only)
+      - name: Build admin dashboard (web)
         working-directory: apps/admin_dashboard
         run: >
-          flutter build web --release
+          flutter build web --release --base-href /zentra-vtu-platform/admin/
           --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
           --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
 
-      - name: Upload admin web build (not published)
+      - name: Upload admin web build (artifact copy)
         uses: actions/upload-artifact@v4
         with:
           name: zentra-admin-web
           path: apps/admin_dashboard/build/web
+
+      - name: Stage site (customer at root, admin under /admin)
+        run: |
+          mkdir -p publish/admin
+          cp -r apps/customer_app/build/web/. publish/
+          cp -r apps/admin_dashboard/build/web/. publish/admin/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
-      - name: Upload customer web build to Pages
+      - name: Upload staged site to Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: apps/customer_app/build/web
+          path: publish
 
   deploy:
     needs: build
@@ -88,4 +94,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v
